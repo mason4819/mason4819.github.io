@@ -42,6 +42,7 @@ progress{width:10rem;accent-color:var(--accent)}
 <option value="2560,640">極致 2560×1440（很慢）</option>
 </select>
 <select id="mode" aria-label="渲染方式"><option value="tile">逐格（較順）</option><option value="full">整張畫面</option></select>
+<input id="seed" inputmode="numeric" maxlength="9" placeholder="種子碼（空白＝隨機）" aria-label="種子碼" style="font:inherit;width:13em;color:inherit;background:transparent;border:1px solid var(--line);border-radius:2px;padding:6px 10px">
 <button class="btn" id="go">換一個場景</button>
 <button class="btn quiet" id="dl">下載 PNG</button>
 </div>
@@ -201,7 +202,7 @@ void main(){vec2 l=(gl_FragCoord.xy-org)/size;vec3 c=texture2D(map,l).rgb*.82;
 const $=id=>document.getElementById(id);
 let R,scene,cam,quad,tm,bm,targets=[],job=0,sceneNo=0;
 function randomize(){
- sceneNo=1+Math.floor(Math.random()*999999);let s=sceneNo;
+ const typed=$('seed').value.replace(/\D/g,'');sceneNo=typed?Number(typed):1+Math.floor(Math.random()*999999);let s=sceneNo;
  const r=()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296;};
  const g=(a,b)=>a+(b-a)*r(),pick=a=>a[Math.floor(r()*a.length)],U=tm.uniforms,V=a=>new THREE.Vector3(...a);
  U.SUN.value=V([g(-.6,.6),g(.65,.95),g(-.3,.5)]).normalize();
@@ -214,7 +215,7 @@ function randomize(){
  for(let c=0;c<3;){const i=Math.floor(r()*8);if(!on[i]){on[i]=1;c++;}}
  U.ON.value=on;U.PC.value=V(pick([[.85,.62,.04],[.75,.1,.12],[.05,.45,.7],[.85,.3,.45],[.1,.6,.3]]));
  U.DK.value=new THREE.Vector2(g(-1.6,1.6),g(-.8,.8));
- $('name').textContent=th[0]+'：'+names.filter((_,i)=>on[i]).join('、');
+ $('name').textContent='種子碼 '+sceneNo+'｜'+th[0]+'：'+names.filter((_,i)=>on[i]).join('、');
  U.P.value=new THREE.Vector4(g(2.2,3.3),g(.24,.5),g(3,4.4),pick([0,0,1,2]));
  U.Q.value=new THREE.Vector4(g(1,3),g(.4,2.3),g(.7,2.4),g(3.4,6));
  U.K.value=new THREE.Vector4(g(3.2,4.8),g(.7,1.4),g(-1.1,1.1),g(.03,.11));
@@ -272,7 +273,7 @@ try{
  bm=new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:BLIT,uniforms:{map:{value:null},org:V(),size:V(),res:V()}});
  quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),tm);quad.frustumCulled=false;scene.add(quad);
  R.domElement.addEventListener('webglcontextlost',()=>{job++;$('msg').textContent='顯示卡逾時，請重新整理頁面並選「快速」';});
- $('go').onclick=()=>{randomize();start();};$('q').onchange=$('mode').onchange=start;
+ $('go').onclick=()=>{randomize();start();};$('seed').onkeydown=e=>{if(e.key==='Enter')$('go').click();};$('q').onchange=$('mode').onchange=start;
  const dlp=window.claude&&window.claude.use?window.claude.use('downloads'):null;
  if(dlp)dlp.then(d=>{if(!d)$('dl').hidden=true;});
  $('dl').onclick=()=>R.domElement.toBlob(async blob=>{const name=`poolrooms-${sceneNo}.png`;

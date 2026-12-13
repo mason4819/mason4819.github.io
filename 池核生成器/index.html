@@ -41,7 +41,6 @@ progress{width:10rem;accent-color:var(--accent)}
 <option value="1920,192">高畫質 1920×1080</option>
 <option value="2560,640">極致 2560×1440（很慢）</option>
 </select>
-<select id="mode" aria-label="渲染方式"><option value="tile">逐格（較順）</option><option value="full">整張畫面</option></select>
 <input id="seed" inputmode="numeric" maxlength="9" placeholder="種子碼（空白＝隨機）" aria-label="種子碼" style="font:inherit;width:13em;color:inherit;background:transparent;border:1px solid var(--line);border-radius:2px;padding:6px 10px">
 <button class="btn" id="go">換一個場景</button>
 <button class="btn quiet" id="dl">下載 PNG</button>
@@ -230,38 +229,34 @@ function start(){
  R.setSize(W,H,false);fit(W,H);
  targets.forEach(t=>t.dispose());
  const make=(w,h)=>new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,depthBuffer:false});
- const pw=Math.ceil(W/4),ph=Math.ceil(H/4),pre=make(pw,ph),blank=make(pw,ph);
- let a=make(W,H),b=make(W,H);targets=[pre,blank,a,b];
- const show=(tex,x,y,w,h)=>{bm.uniforms.map.value=tex;bm.uniforms.org.value.set(x,y);bm.uniforms.size.value.set(w,h);bm.uniforms.res.value.set(W,H);
-  R.setRenderTarget(null);R.setViewport(x,y,w,h);draw(bm,null);R.setViewport(0,0,W,H);};
- const U=tm.uniforms;
- U.res.value.set(pw,ph);U.org.value.set(0,0);U.n.value=0;U.prev.value=blank.texture;U.tsize.value.set(pw,ph);
- draw(tm,pre);show(pre.texture,0,0,W,H);
- const byTile=$('mode').value==='tile',SZ=byTile?64:TILE,bk=$('bucket').style;bk.display='none';
- const parts=[];for(let y=0;y<H;y+=SZ)for(let x=0;x<W;x+=SZ)parts.push([x,y]);
- if(byTile)parts.sort((p,q)=>q[1]-p[1]||p[0]-q[0]);
- let i=0,n=0,per=1,last=performance.now();const t0=last;
- const chunk=([x,y])=>{U.n.value=n;U.prev.value=a.texture;b.scissorTest=true;b.scissor.set(x,y,SZ,SZ);draw(tm,b);};
+ targets=[];
+ const show=tex=>{bm.uniforms.map.value=tex;bm.uniforms.org.value.set(0,0);bm.uniforms.size.value.set(W,H);bm.uniforms.res.value.set(W,H);draw(bm,null);};
+ R.setScissorTest(false);R.setRenderTarget(null);R.clear();
+ const U=tm.uniforms,SZ=64,bk=$('bucket').style;
+ const list=long>640?[[640,360,24],[W,H,spp]]:[[W,H,spp]];
+ let pi=-1,w,h,goal,a,b,parts,i,n;
+ const next=()=>{[w,h,goal]=list[++pi];a=make(w,h);b=make(w,h);targets.push(a,b);
+  parts=[];for(let y=0;y<h;y+=SZ)for(let x=0;x<w;x+=SZ)parts.push([x,y]);
+  parts.sort((p,q)=>q[1]-p[1]||p[0]-q[0]);i=0;n=0;};
+ next();
+ let per=1,last=performance.now();const t0=last;
  (function step(now){
   if(id!==job)return;
   const dt=(now||performance.now())-last;last=now||performance.now();
-  if(dt>34)per=Math.max(1,per>>1);else if(dt<20)per=Math.min(8,per+1);
-  U.res.value.set(W,H);U.org.value.set(0,0);U.tsize.value.set(W,H);
-  if(byTile){
-   const [x,y]=parts[i],w=Math.min(SZ,W-x),h=Math.min(SZ,H-y);
-   for(let k=0;k<per&&n<spp;k++,n++){chunk(parts[i]);[a,b]=[b,a];}
-   R.setScissor(x,y,SZ,SZ);R.setScissorTest(true);show(a.texture,0,0,W,H);R.setScissorTest(false);
-   const el=$('frame').clientWidth/W;bk.display='block';bk.left=x*el+'px';bk.top=(H-y-h)*el+'px';bk.width=w*el+'px';bk.height=h*el+'px';
-   $('bar').value=(i+n/spp)/parts.length;$('msg').textContent=`第 ${i+1}/${parts.length} 格`;
-   if(n>=spp){i++;n=0;}
-  }else{
-   for(let k=0;k<per&&i<parts.length;k++,i++)chunk(parts[i]);
-   $('bar').value=(n+i/parts.length)/spp;
-   if(i>=parts.length){[a,b]=[b,a];show(a.texture,0,0,W,H);n++;i=0;}
-   $('msg').textContent=`取樣 ${n}/${spp}`;
-  }
-  if(byTile?i<parts.length:n<spp)requestAnimationFrame(step);
-  else{bk.display='none';$('msg').textContent=`完成，耗時 ${Math.round((performance.now()-t0)/1000)} 秒`;}
+  if(dt>34)per=1;else if(dt<20)per=Math.min(4,per+1);
+  const [x,y]=parts[i];
+  U.res.value.set(w,h);U.org.value.set(0,0);U.tsize.value.set(w,h);
+  for(let c=0;c<per&&n<goal;c++,n++){U.n.value=n;U.prev.value=a.texture;b.scissorTest=true;b.scissor.set(x,y,SZ,SZ);draw(tm,b);[a,b]=[b,a];}
+  const s=W/w,sx=Math.floor(x*s),sy=Math.floor(y*s),sw=Math.floor(Math.min(x+SZ,w)*s)-sx,sh=Math.floor(Math.min(y+SZ,h)*s)-sy;
+  if(pi===0||n>=Math.min(24,goal)){R.setScissor(sx,sy,sw,sh);R.setScissorTest(true);show(a.texture);R.setScissorTest(false);}
+  const el=$('frame').clientWidth/W;bk.display='block';bk.left=sx*el+'px';bk.top=(H-sy-sh)*el+'px';bk.width=sw*el+'px';bk.height=sh*el+'px';
+  $('bar').value=(pi+(i+n/goal)/parts.length)/list.length;
+  $('msg').textContent=`${list.length>1&&pi===0?'底圖':'細節'}：第 ${i+1}/${parts.length} 格`;
+  if(n>=goal){n=0;
+   if(++i>=parts.length){show(a.texture);
+    if(pi+1<list.length)next();
+    else{bk.display='none';$('msg').textContent=`完成，耗時 ${Math.round((performance.now()-t0)/1000)} 秒`;return;}}}
+  requestAnimationFrame(step);
  })();
 }
 try{
@@ -273,7 +268,7 @@ try{
  bm=new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:BLIT,uniforms:{map:{value:null},org:V(),size:V(),res:V()}});
  quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),tm);quad.frustumCulled=false;scene.add(quad);
  R.domElement.addEventListener('webglcontextlost',()=>{job++;$('msg').textContent='顯示卡逾時，請重新整理頁面並選「快速」';});
- $('go').onclick=()=>{randomize();start();};$('seed').onkeydown=e=>{if(e.key==='Enter')$('go').click();};$('q').onchange=$('mode').onchange=start;
+ $('go').onclick=()=>{randomize();start();};$('seed').onkeydown=e=>{if(e.key==='Enter')$('go').click();};$('q').onchange=start;
  const dlp=window.claude&&window.claude.use?window.claude.use('downloads'):null;
  if(dlp)dlp.then(d=>{if(!d)$('dl').hidden=true;});
  $('dl').onclick=()=>R.domElement.toBlob(async blob=>{const name=`poolrooms-${sceneNo}.png`;
